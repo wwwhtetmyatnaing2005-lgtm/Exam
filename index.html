@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Student Examination Portal</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f4f6f9; margin: 0; padding: 20px; user-select: none; -webkit-user-select: none; }
+        .container { max-width: 700px; margin: 40px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1 { color: #2c3e50; text-align: center; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #7f8c8d; margin-bottom: 30px; }
+        
+        /* Strict Fullscreen Overlay */
+        #fullscreen-blocker { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #2c3e50; color: white; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 9999; text-align: center; padding: 20px; }
+        .btn-start { background-color: #2ecc71; color: white; border: none; padding: 15px 40px; font-size: 18px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 20px; transition: 0.2s; }
+        .btn-start:hover { background-color: #27ae60; }
+        
+        /* Quiz Styling */
+        .status-bar { display: flex; justify-content: space-between; background: #f8f9fa; padding: 12px 20px; border-radius: 8px; margin-bottom: 25px; font-weight: 600; font-size: 14px; }
+        .warning-text { color: #e74c3c; }
+        .question-block { margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #eee; }
+        .question-text { font-size: 16px; font-weight: 600; color: #34495e; margin-bottom: 12px; }
+        .option-label { display: block; padding: 10px; margin: 8px 0; background: #fdfdfd; border: 1px solid #e2e8f0; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        .option-label:hover { background: #f1f5f9; }
+        .option-label input { margin-right: 10px; }
+        .submit-btn { width: 100%; background: #3498db; color: white; border: none; padding: 14px; font-size: 16px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .submit-btn:hover { background: #2980b9; }
+        
+        /* Screen Lock Out */
+        #lockout-screen { display: none; text-align: center; color: #e74c3c; }
+        #lockout-screen h2 { font-size: 28px; }
+    </style>
+</head>
+<body>
+
+    <!-- Fullscreen Enforcement Screen -->
+    <div id="fullscreen-blocker">
+        <h2>Welcome to the Secure Exam Portal</h2>
+        <p>This exam requires strict fullscreen security mode.<br>Leaving full screen, switching tabs, or copying text will instantly lock your test.</p>
+        <button class="btn-start" onclick="startExam()">Enter Fullscreen & Start Exam</button>
+    </div>
+
+    <!-- Main Exam UI -->
+    <div class="container" id="exam-wrapper">
+        <div id="quiz-content">
+            <h1>Midterm Examination</h1>
+            <p class="subtitle">Class Assessment Portal</p>
+
+            <div class="status-bar">
+                <div>⚠️ Tab Violations: <span id="strike-count" class="warning-text">0</span> / 2</div>
+                <div>🔒 Secure Lock Status: <span style="color: #2ecc71;">Active</span></div>
+            </div>
+
+            <!-- Question 1 -->
+            <div class="question-block">
+                <div class="question-text">1. Which of the following is a structural trait unique to plant cells but absent in animal cells?</div>
+                <label class="option-label"><input type="radio" name="q1" value="A"> Mitochondria</label>
+                <label class="option-label"><input type="radio" name="q1" value="B"> Large Central Vacuole</label>
+                <label class="option-label"><input type="radio" name="q1" value="C"> Plasma Membrane</label>
+                <label class="option-label"><input type="radio" name="q1" value="D"> Ribosomes</label>
+            </div>
+
+            <!-- Question 2 -->
+            <div class="question-block">
+                <div class="question-text">2. What happens to the rate of a chemical reaction if you increase the temperature?</div>
+                <label class="option-label"><input type="radio" name="q2" value="A"> It slows down drastically</label>
+                <label class="option-label"><input type="radio" name="q2" value="B"> It remains perfectly static</label>
+                <label class="option-label"><input type="radio" name="q2" value="C"> It generally speeds up due to kinetic energy</label>
+                <label class="option-label"><input type="radio" name="q2" value="D"> The reaction reverses completely</label>
+            </div>
+
+            <button class="submit-btn" onclick="finishExam('Submitted Successfully!')">Submit Exam</button>
+        </div>
+
+        <!-- Hidden Lockout Message Screen -->
+        <div id="lockout-screen">
+            <h2>🚨 Exam Locked Out</h2>
+            <hr style="border: 1px solid #eee; margin: 20px 0;">
+            <p>Your assessment was terminated because you violated test security rules (such as exiting fullscreen, switching windows, or attempting to copy/paste text).</p>
+            <p><strong>Please contact your instructor to explain this incident and request a manual unlock.</strong></p>
+        </div>
+    </div>
+
+<script>
+    let strikes = 0;
+    const maxStrikes = 2;
+    let examStarted = false;
+
+    // 1. Enter Fullscreen and Begin Exam Tracking
+    function startExam() {
+        let elem = document.documentElement;
+        if (elem.requestFullscreen) {
+            elem.requestFullscreen();
+        } else if (elem.webkitRequestFullscreen) { /* Safari */
+            elem.webkitRequestFullscreen();
+        } else if (elem.msRequestFullscreen) { /* IE11 */
+            elem.msRequestFullscreen();
+        }
+        
+        document.getElementById('fullscreen-blocker').style.display = 'none';
+        examStarted = true;
+        setupSecurityListeners();
+    }
+
+    // 2. Security Listeners - Detect Violations
+    function setupSecurityListeners() {
+        // Detect fullscreen exit
+        document.addEventListener('fullscreenchange', handleFullscreenExit);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenExit);
+        document.addEventListener('mozfullscreenchange', handleFullscreenExit);
+        document.addEventListener('MSFullscreenChange', handleFullscreenExit);
+
+        // Detect tab/window switch
+        document.addEventListener('visibilitychange', handleTabSwitch);
+
+        // Disable copy/paste
+        document.addEventListener('copy', preventCopyPaste);
+        document.addEventListener('paste', preventCopyPaste);
+        document.addEventListener('cut', preventCopyPaste);
+
+        // Prevent right-click
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Prevent keyboard shortcuts (Ctrl+C, Ctrl+V, etc.)
+        document.addEventListener('keydown', handleKeyboardShortcuts);
+    }
+
+    function handleFullscreenExit() {
+        if (!document.fullscreenElement && examStarted) {
+            strikes++;
+            updateStrikeCount();
+            if (strikes >= maxStrikes) {
+                lockExam();
+            }
+        }
+    }
+
+    function handleTabSwitch() {
+        if (document.hidden && examStarted) {
+            strikes++;
+            updateStrikeCount();
+            if (strikes >= maxStrikes) {
+                lockExam();
+            }
+        }
+    }
+
+    function preventCopyPaste(e) {
+        e.preventDefault();
+        alert('Copying and pasting is disabled during the exam.');
+    }
+
+    function handleKeyboardShortcuts(e) {
+        // Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+A
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'v' || e.key === 'x' || e.key === 'a')) {
+            e.preventDefault();
+        }
+    }
+
+    function updateStrikeCount() {
+        document.getElementById('strike-count').textContent = strikes;
+    }
+
+    function lockExam() {
+        examStarted = false;
+        document.getElementById('quiz-content').style.display = 'none';
+        document.getElementById('lockout-screen').style.display = 'block';
+        
+        // Exit fullscreen if still active
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        }
+    }
+
+    function finishExam(message) {
+        alert(message);
+        // Collect answers
+        const answers = {
+            q1: document.querySelector('input[name="q1"]:checked')?.value,
+            q2: document.querySelector('input[name="q2"]:checked')?.value
+        };
+        console.log('Exam Submitted:', answers);
+        // Here you would typically send answers to a backend server
+    }
+
+    // Prevent closing the tab/window
+    window.addEventListener('beforeunload', (e) => {
+        if (examStarted) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+</script>
+
+</body>
+</html>
